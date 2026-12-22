@@ -483,6 +483,7 @@ impl Circuit {
         c.find_over_parts();
         c.find_under();
         c.find_stacking();
+        c.find_covered_holes();
         Ok(c)
     }
 
@@ -1447,6 +1448,49 @@ impl Circuit {
                     issues.push(Issue::new("warning", "NESTED", format!(
                         "W{} lies over W{}, hiding it, and has to come out before it can: buildable, but hard to trace \
                          (nested: flex makes the outer one a flexible jumper)", w.num, other.num)).holes(vec![w.a.as_ref().unwrap().hole, w.b.as_ref().unwrap().hole]));
+                }
+            }
+        }
+        self.issues.extend(issues);
+    }
+
+    /// A flat wire someone laid by hand, over a hole that something else goes into: nothing can be plugged in there,
+    /// whichever goes in first. (The wires bbgen lays never do this.)
+    fn find_covered_holes(&mut self) {
+        let mut issues = Vec::new();
+        for w in self.wires.iter().filter(|w| !w.auto && !w.flex && w.on_board()) {
+            let over = self.lies_over(w);
+            if over.is_empty() {
+                continue;
+            }
+            for part in &self.parts {
+                for (k, pin) in part.pins.iter().enumerate() {
+                    let h = match pin.hole {
+                        Some(h) if over.contains(&pyf::key(pin.xy.unwrap_or_else(|| self.xy(h)))) => h,
+                        _ => continue,
+                    };
+                    issues.push(Issue::new("error", "HOLE_COVERED", format!(
+                        "W{} lies over {}, where {} goes: move one of them", w.num, self.hole_name(h), part.pin_str(k)))
+                        .holes(vec![Some(h)]));
+                }
+            }
+            for other in self.wires.iter().filter(|o| o.id != w.id) {
+                let ends: Vec<K> = [&other.a, &other.b].into_iter().flatten().filter(|e| e.hole.is_some())
+                    .map(|e| pyf::key(self.end_xy(e))).collect();
+                // one flat wire laid over the whole of an earlier one can be built (NESTED says so)
+                if !other.flex && other.num < w.num && ends.iter().all(|k| over.contains(k)) {
+                    continue;
+                }
+                // an end under a wire that goes in first is already END_COVERED
+                let later = (other.flex, other.num) > (false, w.num);
+                for end in [&other.a, &other.b].into_iter().flatten() {
+                    if let Some(h) = end.hole {
+                        if !later && over.contains(&pyf::key(self.end_xy(end))) {
+                            issues.push(Issue::new("error", "HOLE_COVERED", format!(
+                                "W{} lies over {}, where an end of W{} goes: move one of them", w.num, self.hole_name(h), other.num))
+                                .holes(vec![Some(h)]));
+                        }
+                    }
                 }
             }
         }
