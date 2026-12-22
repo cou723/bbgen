@@ -11,6 +11,7 @@ fixes things. Each release's section here is its notes on GitHub.
 - `jumpers:` draws flat wires in the colours of the jumpers in hand, with `NO_JUMPER` for lengths not in it
 - `type: mini` boards; `at:` and `rot: 180` for boards
 - `at:`, `pins_at:`, `size:`, `center:` and `color:` for off-board parts
+- pin names of placed off-board parts are tags over the wires; on turned boards part names keep off part bodies
 
 ## 0.2.0 (2026-10-17)
 

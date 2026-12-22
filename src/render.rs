@@ -200,9 +200,13 @@ pub struct Canvas {
     y0: f64,
     pub out: Vec<String>,
     late: Vec<String>,
+    /// drawn over the wires' numbers too: the pin names of off-board parts the file placed
+    top: Vec<String>,
     /// (box, text) in grid units for each label over the wires, and wire tags
     pub labels: Vec<((f64, f64, f64, f64), String)>,
     spots: Vec<Xy>,
+    /// the middles of the two-lead parts' bodies, for part names to stay off
+    leads: Vec<(f64, f64, f64, f64)>,
     segs: Vec<(Xy, Xy, String)>,
     /// group what's drawn by what it belongs to (`data-part`, `data-wire`, ...), for `--json`
     annotate: bool,
@@ -267,6 +271,7 @@ impl Canvas {
         let (x0, y0, x1, y1) = bx;
         let mut n = 3.0 * self.spots.iter().filter(|(x, y)| x0 < *x && *x < x1 && y0 < *y && *y < y1).count() as f64;
         n += 3.0 * self.labels.iter().filter(|(b, _)| x0 < b.2 && b.0 < x1 && y0 < b.3 && b.1 < y1).count() as f64;
+        n += 2.0 * self.leads.iter().filter(|b| x0 < b.2 && b.0 < x1 && y0 < b.3 && b.1 < y1).count() as f64;
         n += self.segs.iter().filter(|(a, b, who)| who != owner && seg_hits_box(*a, *b, bx)).count() as f64;
         n
     }
@@ -651,7 +656,40 @@ fn can(cv: &mut Canvas, part: &Part, a: Xy, b: Xy, u: Xy, n: Xy) {
     part_label(cv, part, (cx, cy), (ux, uy), (nx, ny), r + 0.45, r);
 }
 
-fn offboard(cv: &mut Canvas, part: &Part) {
+/// A pin's name on a tag of its own, beside a pin of an off-board part the file placed: on the side its wire doesn't
+/// leave by, and over everything, since that's what one reads to plug the wire in.
+fn pin_tag(cv: &mut Canvas, c: &Circuit, pin: &crate::parts::Pin) {
+    let (x, y) = pin.xy.unwrap();
+    let (mut dx, mut dy) = (pin.label_dir.0 as f64, pin.label_dir.1 as f64);
+    let at = |p: Xy| (p.0 - x).abs() < 1e-6 && (p.1 - y).abs() < 1e-6;
+    for w in c.wires.iter().filter(|w| w.a.is_some() && w.b.is_some()) {
+        let pts = c.wire_points(w);
+        let (first, last) = (pts[0], *pts.last().unwrap());
+        let Some(to) = (if at(first) { Some(last) } else if at(last) { Some(first) } else { None }) else { continue };
+        let length = pyf::dist((x, y), to);
+        if length > 0.0 && ((to.0 - x) * dx + (to.1 - y) * dy) / length > 0.5 {
+            (dx, dy) = (-dx, -dy);
+        }
+        break;
+    }
+    let size = 8.0;
+    let wide: f64 = pin.name.chars().map(|ch| if ch.is_ascii() { 0.62 } else { 1.0 }).sum();
+    let (w, h) = ((wide * size + 4.0) / P, (size + 3.0) / P);
+    let (cx, cy) = if dx != 0.0 { (x + dx * (0.45 + w / 2.0), y) } else { (x, y + dy * (0.4 + h / 2.0)) };
+    let ink = "#bf360c";
+    let tag = format!("<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"2\" fill=\"#ffffff\" stroke=\"{}\" stroke-width=\"0.8\"/>\
+                       <text x=\"{:.1}\" y=\"{:.1}\" font-size=\"{}\" text-anchor=\"middle\" fill=\"{}\" font-weight=\"bold\">{}</text>",
+                      cv.x(cx - w / 2.0), cv.y(cy - h / 2.0), w * P, h * P, ink, cv.x(cx), cv.y(cy) + 0.35 * size, size, ink, escape(&pin.name));
+    let tag = match (&cv.tag, cv.annotate) {
+        (Some(attrs), true) => format!("<g {}>{}</g>", attrs, tag),
+        _ => tag,
+    };
+    cv.top.push(tag);
+    // so wire numbers look for another spot
+    cv.labels.push(((cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0), pin.name.clone()));
+}
+
+fn offboard(cv: &mut Canvas, c: &Circuit, part: &Part) {
     let (x0, y0, x1, _) = part.r#box.unwrap();
     let bx = part.r#box.unwrap();
     cv.rect(bx.0, bx.1, bx.2, bx.3, part_color(part).map(|c| color_hex(&c)).as_deref().unwrap_or("#2b2b2b"), "#111", i(1), 0.12, "");
@@ -665,6 +703,10 @@ fn offboard(cv: &mut Canvas, part: &Part) {
     for pin in &part.pins {
         let (x, y) = pin.xy.unwrap();
         cv.rect(x - 0.18, y - 0.18, x + 0.18, y + 0.18, "#d9b44a", "#8a6d1c", f(0.6), 0.0, "");
+        if part.lie.at.is_some() || !part.lie.pins.is_empty() {
+            pin_tag(cv, c, pin);
+            continue;
+        }
         let (dx, dy) = pin.label_dir;
         let warn = pin.name.ends_with('!');
         let (fill, weight) = if warn { ("#c62828", "bold") } else { (INK, "normal") };
@@ -902,7 +944,7 @@ fn draw_with(c: &Circuit, result: &Result, highlight: Option<&str>, caption: Opt
     }
     let (minx, maxx) = (crate::parts::min(&xs) - 1.0, crate::parts::max(&xs) + 1.0);
     let (miny, maxy) = (crate::parts::min(&ys) - if bare { 1.0 } else { HEADER }, crate::parts::max(&ys) + 1.0);
-    let mut cv = Canvas { x0: minx, y0: miny, out: vec![], late: vec![], labels: vec![], spots: vec![], segs: vec![], annotate, tag: None, bare };
+    let mut cv = Canvas { x0: minx, y0: miny, out: vec![], late: vec![], top: vec![], labels: vec![], spots: vec![], leads: vec![], segs: vec![], annotate, tag: None, bare };
     let legend_y = maxy + 0.6;
     let mut entries: Vec<(&str, String)> = if bare { vec![] } else { c.nets.values().map(|n| ("net", n.name.clone())).collect() };
     if c.wires.iter().any(|w| w.flex) && !bare {
@@ -948,6 +990,15 @@ fn draw_with(c: &Circuit, result: &Result, highlight: Option<&str>, caption: Opt
             }
         }
     }
+    // only on a turned board, where "above" is chosen from the wrong way up; elsewhere drawings stay as upstream's
+    let turned = |p: &&Part| p.pins.iter().any(|pin| pin.hole.is_some_and(|h| c.boards[h.board as usize].turned));
+    for part in c.parts.iter().filter(|p| p.kind.is_lead() && p.pins.iter().all(|p| p.xy.is_some())).filter(turned) {
+        let (a, b) = (part.pins[0].xy.unwrap(), part.pins[1].xy.unwrap());
+        let (x, y) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        let half = |d: f64| crate::circuit::pymax(0.3, crate::circuit::pymin(1.0, d.abs() / 2.0 - 0.2));
+        let (hx, hy) = (half(b.0 - a.0), half(b.1 - a.1));
+        cv.leads.push((x - hx, y - hy, x + hx, y + hy));
+    }
     for b in &c.boards {
         board(&mut cv, c, result, b);
     }
@@ -961,7 +1012,7 @@ fn draw_with(c: &Circuit, result: &Result, highlight: Option<&str>, caption: Opt
         if part.kind.is_footprint() && !part.raised {
             footprint(&mut cv, part);
         } else if part.kind == Kind::Offboard {
-            offboard(&mut cv, part);
+            offboard(&mut cv, c, part);
         }
         cv.end();
     }
@@ -985,6 +1036,8 @@ fn draw_with(c: &Circuit, result: &Result, highlight: Option<&str>, caption: Opt
     focus_rings(&mut cv, c, focus);
     let late = std::mem::take(&mut cv.late);
     cv.out.extend(late);
+    let top = std::mem::take(&mut cv.top);
+    cv.out.extend(top);
     marks(&mut cv, c, result);
     for (x, line, kind, text) in &legend {
         let y = legend_y + 0.8 * *line as f64;

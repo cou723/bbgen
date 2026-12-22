@@ -360,6 +360,7 @@ parts:
 - `type: mini` is 17 columns without rails.
 - `at: [x, y]` (boards and off-board parts) is in holes: right of the first board's column 1, down from its top
   rail line. Its row j is at y 3, row a at y 14.
+- A part placed this way has each pin's name on a tag over the wires, on the side its wire doesn't leave by.
 - `rot: 180` turns a board and everything on it: hole names and connections stay, labels stay upright.
 - A file with a mini board, `at:` or `rot:` on a board must place and wire everything itself: placement and
   `autowire` don't know about them.

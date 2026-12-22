@@ -190,3 +190,25 @@ fn off_board_places_that_cant_be_read_are_errors() {
         assert!(err.contains(key), "{err}");
     }
 }
+
+/// Where the text of a pin's name is drawn (x, y).
+fn name_at(svg: &str, name: &str) -> (f64, f64) {
+    let line = svg.lines().rfind(|l| l.contains(&format!(">{name}</text>"))).unwrap();
+    let attr = |k: &str| line.split(&format!(" {k}=\"")).nth(1).unwrap().split('"').next().unwrap().parse().unwrap();
+    (attr("x"), attr("y"))
+}
+
+#[test]
+fn a_placed_parts_pin_names_keep_clear_of_their_wires_and_lie_over_them() {
+    let c = build(
+        "parts:\n  U2: {type: offboard, labels: [TOP, LOW], pins_at: {1: [10, -8], 2: [10, -4]}, size: [3, 4], center: [10, -6]}\n\
+         wires:\n  - [U2.1, j12]\n  - [U2.2, j12]\n",
+    );
+    let svg = drawing(&c);
+    let pin_y = |k: usize| bbgen::render::draw(&c, &bbgen::check::check(&c), None).1.px(c.parts[0].pins[k].xy.unwrap())[1];
+    // both wires leave downwards, so both names are above their pins, the bottom one too
+    assert!(name_at(&svg, "TOP").1 < pin_y(0), "top");
+    assert!(name_at(&svg, "LOW").1 < pin_y(1), "bottom");
+    // drawn after the wires' numbers, so nothing covers them
+    assert!(svg.rfind(">LOW</text>").unwrap() > svg.rfind(">W2</text>").unwrap());
+}
