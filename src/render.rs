@@ -656,6 +656,12 @@ fn can(cv: &mut Canvas, part: &Part, a: Xy, b: Xy, u: Xy, n: Xy) {
     part_label(cv, part, (cx, cy), (ux, uy), (nx, ny), r + 0.45, r);
 }
 
+/// How wide pin_tag() draws a name, in holes.
+pub fn tag_width(name: &str) -> f64 {
+    let wide: f64 = name.chars().map(|ch| if ch.is_ascii() { 0.62 } else { 1.0 }).sum();
+    (wide * 8.0 + 4.0) / P
+}
+
 /// A pin's name on a tag of its own, beside a pin of an off-board part the file placed: on the side its wire doesn't
 /// leave by, and over everything, since that's what one reads to plug the wire in.
 fn pin_tag(cv: &mut Canvas, c: &Circuit, pin: &crate::parts::Pin) {
@@ -673,8 +679,7 @@ fn pin_tag(cv: &mut Canvas, c: &Circuit, pin: &crate::parts::Pin) {
         break;
     }
     let size = 8.0;
-    let wide: f64 = pin.name.chars().map(|ch| if ch.is_ascii() { 0.62 } else { 1.0 }).sum();
-    let (w, h) = ((wide * size + 4.0) / P, (size + 3.0) / P);
+    let (w, h) = (tag_width(&pin.name), (size + 3.0) / P);
     let (cx, cy) = if dx != 0.0 { (x + dx * (0.45 + w / 2.0), y) } else { (x, y + dy * (0.4 + h / 2.0)) };
     let ink = "#bf360c";
     let tag = format!("<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"2\" fill=\"#ffffff\" stroke=\"{}\" stroke-width=\"0.8\"/>\

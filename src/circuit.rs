@@ -919,8 +919,12 @@ impl Circuit {
                 }
             }
             part.r#box = Some(body);
-            part.extent = Some((pymin(body.0, x0) + 0.6 - pad_l, pymin(body.1, y0) + 0.6 - pymax(pad_t, 1.6),
-                                pymax(body.2, x1) - 0.6 + pad_r, pymax(body.3, y1) - 0.6 + pad_b));
+            // a placed part's names are tags that can stick out past its body
+            let reach = if lie.at.is_none() && lie.pins.is_empty() { 0.0 } else {
+                part.pins.iter().fold(0.0, |most, p| pymax(most, 0.45 + crate::render::tag_width(&p.name)))
+            };
+            part.extent = Some((pymin(pymin(body.0, x0) + 0.6 - pad_l, x0 - reach), pymin(body.1, y0) + 0.6 - pymax(pad_t, 1.6),
+                                pymax(pymax(body.2, x1) - 0.6 + pad_r, x1 + reach), pymax(body.3, y1) - 0.6 + pad_b));
         }
     }
 
