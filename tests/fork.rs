@@ -87,3 +87,32 @@ fn joining_a_pin_the_part_doesnt_have_is_an_error() {
         assert!(err.contains("joined"), "{err}");
     }
 }
+
+fn wire_colors(c: &Circuit) -> Vec<Option<&str>> {
+    c.wires.iter().map(|w| w.color.as_deref()).collect()
+}
+
+#[test]
+fn flat_wires_take_the_colour_of_the_jumper_that_fits() {
+    // skips 0, 2 (across the trench) and 1 (a rail, one hole further than drawn), and a colour that's written stays
+    let c = build("jumpers: {colors: {0: '#c0c0c0', 1: red, 2: orange}, rail_extra: 1}\nparts: {}\nwires:\n  \
+                   - [a1, a2]\n  - [e5, f5]\n  - [a8, a10]\n  - [j12, top+12]\n  - [j15, top-15]\n  - [c20, c22, blue]\n");
+    assert_eq!(wire_colors(&c), [Some("#c0c0c0"), Some("orange"), Some("red"), Some("orange"), None, Some("blue")]);
+    let found = codes(&c, "NO_JUMPER");
+    assert!(found.len() == 1 && found[0].starts_with("W5") && found[0].contains("skips 3"), "{found:?}");
+}
+
+#[test]
+fn jumper_lengths_leave_flexible_and_bent_wires_alone() {
+    let c = build("jumpers: {colors: {0: red}}\nparts: {}\nwires:\n  - {from: a1, to: a9, flex: true}\n  \
+                   - {from: b1, to: b9, via: [c1, c9]}\n");
+    assert_eq!((wire_colors(&c), codes(&c, "NO_JUMPER").len()), (vec![None, None], 0));
+}
+
+#[test]
+fn a_jumper_stock_that_cant_be_read_is_an_error() {
+    for bad in ["[red]", "{colors: {x: red}}", "{colors: {1: nocolour}}", "{colors: {1: red}, rail_extra: x}"] {
+        let err = Circuit::new(&Val::load(&format!("jumpers: {bad}\nparts: {{}}\n")).unwrap(), "fork.yaml").err().unwrap();
+        assert!(err.starts_with("jumpers"), "{err}");
+    }
+}

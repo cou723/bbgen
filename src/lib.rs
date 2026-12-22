@@ -8,6 +8,7 @@ pub mod circuit;
 pub mod costs;
 pub mod dump;
 pub mod elk;
+pub mod jumpers;
 pub mod kicad;
 pub mod legs;
 pub mod measure;

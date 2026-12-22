@@ -470,6 +470,7 @@ impl Circuit {
             c.load_nets(data.at("nets"))?;
             return Ok(c);
         }
+        let stock = crate::jumpers::read(data.at("jumpers"))?;
         c.load_wires(data.at("wires"))?;
         c.load_nets(data.at("nets"))?;
         c.place();
@@ -484,6 +485,9 @@ impl Circuit {
         if data.at("autowire").truthy() {
             c.autowire = true;
             crate::autowire::autowire(&mut c);
+        }
+        if let Some(stock) = &stock {
+            crate::jumpers::fit(&mut c, stock);
         }
         c.find_slants();
         c.find_over_parts();
