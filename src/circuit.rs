@@ -332,6 +332,20 @@ fn bits(p: Xy) -> (u64, u64) {
     (p.0.to_bits(), p.1.to_bits())
 }
 
+/// `[x, y]`, as a board or an off-board part is placed: holes right of the first board's column 1 and down from its
+/// top rail line.
+pub fn point(v: &Val) -> Option<(f64, f64)> {
+    let num = |v: &Val| match v {
+        Val::Int(i) => Some(*i as f64),
+        Val::Float(f) if f.is_finite() => Some(*f),
+        _ => None,
+    };
+    match v.as_list()?.as_slice() {
+        [x, y] => Some((num(x)?, num(y)?)),
+        _ => None,
+    }
+}
+
 /// The wires a circuit file lays itself, checked: the groups in order, and the wires (not on the board yet).
 /// The search checks them too, before it builds a trial with them.
 pub fn read_wires(wires: &Val) -> Result<(Vec<String>, Vec<Wire>), String> {
@@ -410,6 +424,11 @@ impl Circuit {
         if data.as_map().is_none() {
             return Err("the file must be a mapping with title, boards, parts, wires and nets".into());
         }
+        if build && needs_placing(data) && data.at("boards").as_list().is_some_and(|l| l.iter().any(|b| {
+            b.py_str() == "mini" || b.get("type").is_some_and(|t| t.py_str() == "mini") || b.get("rot").is_some() || b.get("at").is_some()
+        })) {
+            return Err("boards: a mini board, at: and rot: need everything placed and wired by you (no autowire)".into());
+        }
         if build && needs_placing(data) {
             let placed = crate::trace::placing(|| crate::dump::placing(|| crate::search::autoplace(data, source)))?;
             if crate::dump::active() {
@@ -442,6 +461,12 @@ impl Circuit {
             Val::List(vec![Val::Map(vec![(Val::Str("type".into()), Val::Str("full".into()))])])
         };
         c.load_boards(&boards)?;
+        let own_layout = c.boards.iter().zip(boards.as_list().into_iter().flatten()).any(|(b, spec)| {
+            !b.has_rails() || b.turned || spec.get("at").is_some_and(|v| !v.is_null())
+        });
+        if own_layout && data.at("autowire").truthy() {
+            return Err("boards: a mini board, at: and rot: need everything placed and wired by you (no autowire)".into());
+        }
         c.library = library_for(data);
         let parts = data.at("parts").clone();
         c.load_parts(&parts)?;
@@ -527,7 +552,21 @@ impl Circuit {
                 board.y0 = above.y0 + crate::board::STACK;
             } else {
                 board.x0 = left + 2.0;
-                left = board.right() + 3.0;
+            }
+            if let Some(at) = spec.get("at").filter(|v| !v.is_null()) {
+                let (x, y) = point(at).ok_or_else(|| format!("boards[{}]: at takes [x, y], in holes", i))?;
+                (board.x0, board.y0) = (x + 2.0, y);
+            }
+            left = pymax(left, board.right() + 3.0);
+            board.turned = match spec.get("rot").filter(|v| !v.is_null()).map(|v| v.py_int()) {
+                None | Some(Some(0)) => false,
+                Some(Some(180)) => true,
+                _ => return Err(format!("boards[{}]: rot must be 0 or 180", i)),
+            };
+            if let Some(other) = self.boards.iter().find(|b| {
+                b.left() < board.right() && board.left() < b.right() && b.top() < board.bottom() && board.top() < b.bottom()
+            }) {
+                return Err(format!("boards[{}]: it would overlap board {}", i, other.id));
             }
             self.boards.push(board);
         }
@@ -717,6 +756,10 @@ impl Circuit {
         };
         let bi = anchor.board as usize;
         let (ax, ay) = self.boards[bi].xy(anchor);
+        // a turned board is turned with what's on it, so the same holes hold the same pins
+        if self.boards[bi].turned {
+            self.parts[pi].rot = (self.parts[pi].rot + 180) % 360;
+        }
         let rot = self.parts[pi].rot;
         for k in 0..self.parts[pi].pins.len() {
             let (dx, dy) = rotate(self.parts[pi].pins[k].offset, rot);
@@ -1794,6 +1837,9 @@ fn strip_leg_suffix(w: &str) -> String {
 
 /// Every supply needs a + rail of its own, every ground a - rail: an error when there are more than the boards have.
 pub fn check_rail_count_for(polarity: &IndexMap<String, Option<char>>, guessed: &HashSet<String>, boards: &[Board]) -> Result<(), String> {
+    if boards.iter().all(|b| !b.has_rails()) {
+        return Ok(());
+    }
     for (sign, what) in [('+', "positive supplies"), ('-', "grounds")] {
         let nets: Vec<&str> = polarity.iter().filter(|(_, p)| **p == Some(sign)).map(|(n, _)| n.as_str()).collect();
         let mut strips: HashSet<(Strip, u8)> = HashSet::default();

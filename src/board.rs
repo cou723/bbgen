@@ -24,6 +24,9 @@ pub const TERMINAL: [Row; 10] = [Row::J, Row::I, Row::H, Row::G, Row::F, Row::E,
 pub const RAIL_ORDER: &str = "-+";
 pub const RAILS: [Row; 4] = [Row::TopP, Row::TopM, Row::BotP, Row::BotM];
 pub const OUTLINE_Y: (f64, f64) = (-1.2, 18.2);
+pub const MINI_OUTLINE_Y: (f64, f64) = (1.8, 15.2);
+/// From the top rail line to the bottom one: what a turned board mirrors its rows in.
+const TOP_TO_BOTTOM: i32 = 17;
 pub const STACK: f64 = 20.0;
 
 impl Row {
@@ -155,6 +158,8 @@ pub struct Board {
     pub rail_order_bot: String,
     pub x0: f64,
     pub y0: f64,
+    /// turned half round: column 1 at the right, row a at the top
+    pub turned: bool,
 }
 
 impl Board {
@@ -162,14 +167,15 @@ impl Board {
         let (columns, first, groups) = match kind {
             "full" => (63, 3, 10),
             "half" => (30, 2, 5),
-            _ => return Err(format!("unknown board type '{}' (expected full or half)", kind)),
+            "mini" => (17, 0, 0), // 170 tie points, no rails
+            _ => return Err(format!("unknown board type '{}' (expected full, half or mini)", kind)),
         };
         let rail_cols: Vec<i32> = (0..groups).flat_map(|g| (0..5).map(move |k| first + 6 * g + k)).collect();
         let mut rail_set = vec![false; (columns + 2) as usize];
         for &c in &rail_cols {
             rail_set[c as usize] = true;
         }
-        let split_after = rail_cols[rail_cols.len() / 2 - 1];
+        let split_after = rail_cols.get((rail_cols.len() / 2).wrapping_sub(1)).copied().unwrap_or(0);
         for (side, order) in [("top", top), ("bot", bot)] {
             let mut cs: Vec<char> = order.chars().collect();
             cs.sort();
@@ -179,7 +185,7 @@ impl Board {
         }
         Ok(Board {
             id, index, kind: kind.to_string(), split_rails, columns, rail_cols, rail_set, split_after,
-            rail_order_top: top.to_string(), rail_order_bot: bot.to_string(), x0: 0.0, y0: 0.0,
+            rail_order_top: top.to_string(), rail_order_bot: bot.to_string(), x0: 0.0, y0: 0.0, turned: false,
         })
     }
 
@@ -192,11 +198,15 @@ impl Board {
     }
 
     pub fn top(&self) -> f64 {
-        self.y0 + OUTLINE_Y.0
+        self.y0 + if self.has_rails() { OUTLINE_Y.0 } else { MINI_OUTLINE_Y.0 }
     }
 
     pub fn bottom(&self) -> f64 {
-        self.y0 + OUTLINE_Y.1
+        self.y0 + if self.has_rails() { OUTLINE_Y.1 } else { MINI_OUTLINE_Y.1 }
+    }
+
+    pub fn has_rails(&self) -> bool {
+        !self.rail_cols.is_empty()
     }
 
     pub fn rail_y(&self, rail: Row) -> i32 {
@@ -207,11 +217,8 @@ impl Board {
     /// Where a row of holes is, down the drawing.
     #[inline]
     pub fn y(&self, row: Row) -> f64 {
-        if row.is_rail() {
-            self.y0 + self.rail_y(row) as f64
-        } else {
-            self.y0 + row.terminal_y() as f64
-        }
+        let down = if row.is_rail() { self.rail_y(row) } else { row.terminal_y() };
+        self.y0 + if self.turned { TOP_TO_BOTTOM - down } else { down } as f64
     }
 
     #[inline]
@@ -224,11 +231,12 @@ impl Board {
 
     #[inline]
     pub fn xy(&self, hole: Hole) -> Xy {
-        (self.x0 + hole.col as f64 - 1.0, self.y(hole.row))
+        let along = if self.turned { self.columns - hole.col } else { hole.col - 1 };
+        (self.x0 + along as f64, self.y(hole.row))
     }
 
     pub fn hole_at(&self, x: f64, y: f64) -> Option<Hole> {
-        let col = x - self.x0 + 1.0;
+        let col = if self.turned { self.columns as f64 - (x - self.x0) } else { x - self.x0 + 1.0 };
         if (col - col.round_ties_even()).abs() > 1e-6 {
             return None;
         }

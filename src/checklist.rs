@@ -319,7 +319,8 @@ pub fn checklist(c: &Circuit, result: &Result) -> String {
             rails.push(format!("`{}` {}", rail.name(), if nets.is_empty() { "unused".into() } else { nets.join(" / ") }));
         }
         let split = if b.split_rails { ", rails split in the middle" } else { "" };
-        out.push(format!("- board {}: {}-size{}. Rails: {}", b.id, b.kind, split, rails.join(", ")));
+        let rails = if b.has_rails() { format!("Rails: {}", rails.join(", ")) } else { "No rails".into() };
+        out.push(format!("- board {}: {}-size{}. {}", b.id, b.kind, split, rails));
     }
     let steps = steps(c, result);
     for (section, head, intro) in SECTIONS {

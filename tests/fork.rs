@@ -116,3 +116,50 @@ fn a_jumper_stock_that_cant_be_read_is_an_error() {
         assert!(err.starts_with("jumpers"), "{err}");
     }
 }
+
+fn pos(c: &Circuit, name: &str) -> (f64, f64) {
+    c.xy(c.hole_of(name).unwrap())
+}
+
+#[test]
+fn a_mini_board_has_17_columns_and_no_rails() {
+    let c = build("boards: [mini]\nparts:\n  R1: {type: resistor, value: 10k, pins: [a1, a17]}\nwires:\n  - [b17, f17]\n\
+                   nets:\n  GND: [R1.2]\n");
+    assert!(c.hole_of("a17").is_ok() && c.hole_of("a18").is_err() && c.hole_of("top+3").is_err());
+    assert_eq!(bbgen::check::check(&c).errors(), 0);
+    assert!(!drawing(&c).contains("−</text>"));
+    assert!(bbgen::checklist::checklist(&c, &bbgen::check::check(&c)).contains("mini-size. No rails"));
+}
+
+#[test]
+fn a_board_can_be_put_anywhere_and_turned_half_round_with_everything_on_it() {
+    let file = |spec: &str| format!(
+        "boards: [full, {{type: mini, id: m{spec}}}]\nparts:\n  J1: {{type: sip, pins: 3, at: 'm:a5'}}\n  \
+         R1: {{type: resistor, value: 10k, pins: ['m:c5', 'm:c9']}}\nwires:\n  - ['m:b9', 'm:b12']\n\
+         nets:\n  A: [J1.1, R1.1]\n  B: [R1.2]\n");
+    let (flat, turned) = (build(&file("")), build(&file(", at: [3, -20], rot: 180")));
+    // the board's column 1 and top rail line start where `at` says, counted from the first board's
+    let at = build(&file(", at: [3, -20]"));
+    let (mine, first) = (pos(&at, "m:a1"), pos(&at, "1:a1"));
+    assert_eq!((mine.0 - first.0, mine.1 - first.1), (3.0, -20.0));
+    // turned: column 1 at the right, row a at the top
+    assert!(pos(&turned, "m:a1").0 > pos(&turned, "m:a17").0 && pos(&turned, "m:a1").1 < pos(&turned, "m:j1").1);
+    let holes = |c: &Circuit| c.parts.iter().flat_map(|p| p.pins.iter().map(|x| c.hole_name(x.hole.unwrap()))).collect::<Vec<_>>();
+    assert_eq!(holes(&flat), holes(&turned));
+    let said = |c: &Circuit| bbgen::check::check(c).issues.iter().map(|i| i.message.clone()).collect::<Vec<_>>();
+    assert_eq!(said(&flat), said(&turned));
+}
+
+#[test]
+fn boards_bbgen_cant_work_with_say_so() {
+    let err = |yaml: &str| Circuit::new(&Val::load(yaml).unwrap(), "fork.yaml").err().unwrap();
+    assert!(err("boards: [{type: full, rot: 90}]\n").contains("0 or 180"));
+    assert!(err("boards: [{type: full, at: [1]}]\n").contains("[x, y]"));
+    assert!(err("boards: [full, {type: mini, at: [0, 0]}]\n").contains("overlap"));
+    for board in ["mini", "{type: full, rot: 180}", "{type: full, at: [0, 0]}"] {
+        for rest in ["parts:\n  D1: {type: led}\n", "autowire: true\nparts: {}\n"] {
+            let e = err(&format!("boards: [{board}]\n{rest}"));
+            assert!(e.contains("placed and wired by you"), "{e}");
+        }
+    }
+}

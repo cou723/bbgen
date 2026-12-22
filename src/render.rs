@@ -378,12 +378,12 @@ fn board(cv: &mut Canvas, c: &Circuit, result: &Result, b: &Board) {
     if c.boards.len() > 1 {
         cv.text(b.left() + 0.4, b.top() + 0.5, &format!("board {}", b.id), T::new(f(6.5)).anchor("start").fill(MUTED).bold());
     }
-    for rail in RAILS {
-        let ry = b.rail_y(rail);
-        let y = top + ry as f64;
-        let upper = ry == if rail.side() == "top" { 0 } else { 16 };
+    for rail in RAILS.into_iter().filter(|_| b.has_rails()) {
+        let y = b.y(rail);
+        let upper = [0.0, 16.0].contains(&(y - top));
         let color = if rail.sign() == '+' { "#d33a2c" } else { "#2a5db0" };
-        let (xa, xb) = (b.x0 + b.rail_cols[0] as f64 - 1.7, b.x0 + *b.rail_cols.last().unwrap() as f64 - 0.3);
+        let ends = [b.rail_cols[0], *b.rail_cols.last().unwrap()].map(|col| b.xy(crate::board::Hole::new(b.index, rail, col)).0);
+        let (xa, xb) = (crate::circuit::pymin(ends[0], ends[1]) - 0.7, crate::circuit::pymax(ends[0], ends[1]) + 0.7);
         let off = if upper { -0.55 } else { 0.55 };
         cv.line(xa, y + off, xb, y + off, color, 0.06);
         let sign = if rail.sign() == '+' { "+" } else { "−" };
@@ -402,7 +402,7 @@ fn board(cv: &mut Canvas, c: &Circuit, result: &Result, b: &Board) {
         for s in halves {
             let nets = result.nets_at(Node::Strip(s));
             if nets.len() == 1 {
-                let at_right = s.n == 1;
+                let at_right = (s.n == 1) != b.turned;
                 cv.text(if at_right { rx } else { lx }, y, &nets[0], T::new(i(6)).anchor(if at_right { "start" } else { "end" }).fill(color).bold());
                 if !b.split_rails {
                     cv.text(rx, y, &nets[0], T::new(i(6)).anchor("start").fill(color).bold());
@@ -421,8 +421,9 @@ fn board(cv: &mut Canvas, c: &Circuit, result: &Result, b: &Board) {
     let mut cols = vec![1];
     cols.extend((5..=b.columns).step_by(5));
     for col in cols {
-        cv.text(b.x0 + col as f64 - 1.0, top + 2.05, &col.to_string(), T::new(f(5.5)).fill(MUTED));
-        cv.text(b.x0 + col as f64 - 1.0, top + 14.95, &col.to_string(), T::new(f(5.5)).fill(MUTED));
+        let x = b.xy(crate::board::Hole::new(b.index, Row::J, col)).0;
+        cv.text(x, top + 2.05, &col.to_string(), T::new(f(5.5)).fill(MUTED));
+        cv.text(x, top + 14.95, &col.to_string(), T::new(f(5.5)).fill(MUTED));
     }
 }
 
