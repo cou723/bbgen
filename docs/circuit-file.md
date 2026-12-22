@@ -319,7 +319,7 @@ they run out.
 | `SHORT` | two nets are connected together |
 | `STRAY` | a pin that's in no net is connected to something |
 | `SHORTED_PART` | both legs of a two-lead part are in the same connection |
-| `HOLE_COVERED` | a flat wire you laid lies over a hole that a leg, or another wire's end, goes into (one wire laid over the whole of an earlier one is `NESTED`) |
+| `HOLE_COVERED` | a flat wire you laid lies over a hole that a part's leg goes into (a wire's end under it is fine when that wire goes in first; otherwise `END_COVERED`) |
 | `NO_JUMPER` (warning) | with `jumpers:`, no jumper in the stock is the length a flat wire needs |
 | `HOLE_TAKEN` | two things in one hole, a hole under a part's body, or a leg or a plug (a flexible jumper's, a flying lead's) under a raised module, where only flat wires fit |
 | `OFF_HOLES` | a pin lands in the trench or off the board |

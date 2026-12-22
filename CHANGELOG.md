@@ -5,7 +5,7 @@ fixes things. Each release's section here is its notes on GitHub.
 
 ## Unreleased (cou723/bbgen, branch tipamp)
 
-- `HOLE_COVERED`: a hand-laid flat wire over a leg's hole or another wire's end is an error
+- `HOLE_COVERED`: a hand-laid flat wire over a leg's hole is an error
 - `resistor_bands:` and `bands:` for five-band resistors
 - `joined:` for pins connected inside a part
 - `jumpers:` draws flat wires in the colours of the jumpers in hand, with `NO_JUMPER` for lengths not in it

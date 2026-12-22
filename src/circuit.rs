@@ -1541,8 +1541,8 @@ impl Circuit {
         self.issues.extend(issues);
     }
 
-    /// A flat wire someone laid by hand, over a hole that something else goes into: nothing can be plugged in there,
-    /// whichever goes in first. (The wires bbgen lays never do this.)
+    /// A flat wire someone laid by hand, over a hole that a part's leg goes into. (The wires bbgen lays never do
+    /// this.) A wire's end under it is fine if that wire goes in first, and END_COVERED if it doesn't.
     fn find_covered_holes(&mut self) {
         let mut issues = Vec::new();
         for w in self.wires.iter().filter(|w| !w.auto && !w.flex && w.on_board()) {
@@ -1559,25 +1559,6 @@ impl Circuit {
                     issues.push(Issue::new("error", "HOLE_COVERED", format!(
                         "W{} lies over {}, where {} goes: move one of them", w.num, self.hole_name(h), part.pin_str(k)))
                         .holes(vec![Some(h)]));
-                }
-            }
-            for other in self.wires.iter().filter(|o| o.id != w.id) {
-                let ends: Vec<K> = [&other.a, &other.b].into_iter().flatten().filter(|e| e.hole.is_some())
-                    .map(|e| pyf::key(self.end_xy(e))).collect();
-                // one flat wire laid over the whole of an earlier one can be built (NESTED says so)
-                if !other.flex && other.num < w.num && ends.iter().all(|k| over.contains(k)) {
-                    continue;
-                }
-                // an end under a wire that goes in first is already END_COVERED
-                let later = (other.flex, other.num) > (false, w.num);
-                for end in [&other.a, &other.b].into_iter().flatten() {
-                    if let Some(h) = end.hole {
-                        if !later && over.contains(&pyf::key(self.end_xy(end))) {
-                            issues.push(Issue::new("error", "HOLE_COVERED", format!(
-                                "W{} lies over {}, where an end of W{} goes: move one of them", w.num, self.hole_name(h), other.num))
-                                .holes(vec![Some(h)]));
-                        }
-                    }
                 }
             }
         }

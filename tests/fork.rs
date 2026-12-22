@@ -19,9 +19,13 @@ fn a_flat_wire_over_a_legs_hole_is_an_error() {
 }
 
 #[test]
-fn a_flat_wire_over_another_wires_end_is_an_error_whichever_went_in_first() {
+fn a_flat_wire_laid_over_an_earlier_wires_end_can_be_built() {
     let c = build("parts: {}\nwires:\n  - [c5, a5]\n  - [c2, c7]\n");
-    assert_eq!(codes(&c, "HOLE_COVERED").len(), 1);
+    assert_eq!(codes(&c, "HOLE_COVERED"), Vec::<String>::new());
+    assert_eq!(codes(&c, "END_COVERED"), Vec::<String>::new());
+    // the other way round, the end can't go in under what's already there
+    let c = build("parts: {}\nwires:\n  - [c2, c7]\n  - [c5, a5]\n");
+    assert_eq!(codes(&c, "END_COVERED").len(), 1);
 }
 
 #[test]
