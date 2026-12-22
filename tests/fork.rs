@@ -163,3 +163,30 @@ fn boards_bbgen_cant_work_with_say_so() {
         }
     }
 }
+
+#[test]
+fn an_off_board_part_goes_where_its_told_with_its_own_body() {
+    let file = |spec: &str| format!("parts:\n  M: {{type: offboard, pins: 3, labels: [L, G, R]{spec}}}\nwires:\n  - [M.1, j5]\n");
+    let c = build(&file(", at: [10, -6]"));
+    let pins = |c: &Circuit| c.parts[0].pins.iter().map(|p| p.xy.unwrap()).collect::<Vec<_>>();
+    assert_eq!(pins(&c)[0], (12.0, -6.0));
+    let c = build(&file(", at: [10, -6], pins_at: {G: [14, -4], 3: [10, -2]}, size: [8, 6], center: [12, -4], color: '#b71c1c'"));
+    assert_eq!(pins(&c), [(12.0, -6.0), (16.0, -4.0), (12.0, -2.0)]);
+    assert_eq!(c.parts[0].r#box, Some((10.0, -7.0, 18.0, -1.0)));
+    assert_eq!(bbgen::check::check(&c).errors(), 0);
+    let svg = drawing(&c);
+    assert!(svg.contains("fill=\"#b71c1c\""));
+    // the drawing grows to hold it
+    let height = |s: &str| s.split("height=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap();
+    assert!(height(&svg) > height(&drawing(&build(&file("")))));
+}
+
+#[test]
+fn off_board_places_that_cant_be_read_are_errors() {
+    for (bad, key) in [("at: 5", "at"), ("pins_at: {X: [1, 1]}", "pins_at"), ("pins_at: {G: 1}", "pins_at"), ("size: [1]", "size")] {
+        let yaml = format!("parts:\n  M: {{type: offboard, pins: 3, labels: [L, G, R], at: [0, 0], {bad}}}\n");
+        let yaml = if bad.starts_with("at:") { yaml.replace("at: [0, 0], ", "") } else { yaml };
+        let err = Circuit::new(&Val::load(&yaml).unwrap(), "fork.yaml").err().unwrap();
+        assert!(err.contains(key), "{err}");
+    }
+}

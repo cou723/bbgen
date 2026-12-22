@@ -132,8 +132,21 @@ pub struct Part {
     pub cols: i64,
     pub numbering: String,
     pub place: String,
+    /// an off-board part the file puts somewhere itself
+    pub lie: Lie,
     pub r#box: Option<Rect>,
     pub extent: Option<Rect>,
+}
+
+/// Where an off-board part lies, when the file says: each as `[x, y]` in holes (circuit::point).
+#[derive(Clone, Debug, Default)]
+pub struct Lie {
+    /// pin 1's place; the others keep their places in the part's grid around it
+    pub at: Option<Xy>,
+    /// pins with places of their own: (index, place)
+    pub pins: Vec<(usize, Xy)>,
+    pub size: Option<Xy>,
+    pub center: Option<Xy>,
 }
 
 impl Part {
@@ -142,7 +155,7 @@ impl Part {
             r#ref: r.to_string(), kind, title, value, color, pins: Vec::new(), buses: Vec::new(), at: None, rot: 0,
             width: 0, legs: Vec::new(), slant: None, near: None, raised: false, bands: 0, auto: false, keepouts: Vec::new(),
             body: None, source: String::new(), adapter: String::new(), symbol: String::new(), adapter_pads: Vec::new(),
-            cols: 1, numbering: "row".into(), place: "right".into(), r#box: None, extent: None,
+            cols: 1, numbering: "row".into(), place: "right".into(), lie: Lie::default(), r#box: None, extent: None,
         }
     }
 
@@ -291,6 +304,25 @@ pub fn slant_reason(spec: &Val, where_: &str) -> Result<Option<String>, String> 
 
 pub fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// An off-board part's `at`, `pins_at`, `size` and `center`.
+fn lie(part: &Part, spec: &Val) -> Result<Lie, String> {
+    let given = |key: &str| spec.get(key).filter(|v| !v.is_null());
+    let pair = |key: &str, v: &Val| crate::circuit::point(v).ok_or_else(|| format!("parts.{}: {} takes [x, y], in holes", part.r#ref, key));
+    let mut pins = Vec::new();
+    if let Some(v) = given("pins_at") {
+        for (name, at) in v.as_map().ok_or_else(|| format!("parts.{}: pins_at takes {{pin: [x, y]}}", part.r#ref))? {
+            let found = part.find(&name.py_str());
+            if found.is_empty() {
+                return Err(format!("parts.{}: pins_at: no pin {}", part.r#ref, name.py_str()));
+            }
+            let at = pair("pins_at", at)?;
+            pins.extend(found.into_iter().map(|k| (k, at)));
+        }
+    }
+    let opt = |key: &str| given(key).map(|v| pair(key, v)).transpose();
+    Ok(Lie { at: opt("at")?, pins, size: opt("size")?, center: opt("center")? })
 }
 
 /// `joined: [[2, 3]]`: pins that are one connection inside the part (a module's ground pins, say), by number or name.
@@ -458,6 +490,7 @@ pub fn make_part(r: &str, spec: &Val, library: Option<&[PathBuf]>) -> Result<Par
                 part.pins.push(Pin { num: k, name: names[(k - 1) as usize].clone(), offset: (0.0, 0.0), label_dir: (0, -1),
                                      hole: None, xy: None });
             }
+            part.lie = lie(&part, spec)?;
         }
     }
     join_pins(&mut part, spec)?;

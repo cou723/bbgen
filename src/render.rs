@@ -654,7 +654,7 @@ fn can(cv: &mut Canvas, part: &Part, a: Xy, b: Xy, u: Xy, n: Xy) {
 fn offboard(cv: &mut Canvas, part: &Part) {
     let (x0, y0, x1, _) = part.r#box.unwrap();
     let bx = part.r#box.unwrap();
-    cv.rect(bx.0, bx.1, bx.2, bx.3, "#2b2b2b", "#111", i(1), 0.12, "");
+    cv.rect(bx.0, bx.1, bx.2, bx.3, part_color(part).map(|c| color_hex(&c)).as_deref().unwrap_or("#2b2b2b"), "#111", i(1), 0.12, "");
     let halo = if cv.bare { Some("#ffffff") } else { None };
     cv.text((x0 + x1) / 2.0, y0 - 0.7, &part.title, T::new(i(7)).bold().halo(halo));
     for pin in &part.pins {

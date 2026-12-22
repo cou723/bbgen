@@ -876,8 +876,13 @@ impl Circuit {
             let pad_r = if ncols <= 2 { lw } else { 0.8 };
             let pad_t = if ncols > 2 { lw } else { 0.8 };
             let pad_b = if ncols > 2 && nrows == 2 { lw } else { 0.8 };
+            // the file's [x, y] counts from the first board's column 1 and top rail line
+            let drawn = |(x, y): Xy| (x + 2.0, y);
+            let lie = part.lie.clone();
             let (ox, oy);
-            if part.place == "right" {
+            if let Some(at) = lie.at {
+                (ox, oy) = drawn(at);
+            } else if part.place == "right" {
                 ox = right + pad_l;
                 oy = 1.0;
                 right = ox + ncols as f64 - 1.0 + pad_r + 2.0;
@@ -889,8 +894,33 @@ impl Circuit {
             for (pin, &(c, r)) in part.pins.iter_mut().zip(&grid) {
                 pin.xy = Some((ox + c as f64, oy + r as f64));
             }
-            part.r#box = Some((ox - 0.6, oy - 0.6, ox + ncols as f64 - 0.4, oy + nrows as f64 - 0.4));
-            part.extent = Some((ox - pad_l, oy - pymax(pad_t, 1.6), ox + ncols as f64 - 1.0 + pad_r, oy + nrows as f64 - 1.0 + pad_b));
+            for &(k, at) in &lie.pins {
+                part.pins[k].xy = Some(drawn(at));
+            }
+            let xs: Vec<f64> = part.pins.iter().map(|p| p.xy.unwrap().0).collect();
+            let ys: Vec<f64> = part.pins.iter().map(|p| p.xy.unwrap().1).collect();
+            let (x0, y0, x1, y1) = (parts::min(&xs), parts::min(&ys), parts::max(&xs), parts::max(&ys));
+            let body = match lie.size {
+                Some((w, h)) => {
+                    let (cx, cy) = lie.center.map(drawn).unwrap_or(((x0 + x1) / 2.0, (y0 + y1) / 2.0));
+                    (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0)
+                }
+                None => (x0 - 0.6, y0 - 0.6, x1 + 0.6, y1 + 0.6),
+            };
+            // pins put one by one point their names away from the body's middle
+            if !lie.pins.is_empty() || lie.size.is_some() {
+                let (cx, cy) = ((body.0 + body.2) / 2.0, (body.1 + body.3) / 2.0);
+                let in_column = x1 - x0 < EPS;
+                for pin in &mut part.pins {
+                    let (x, y) = pin.xy.unwrap();
+                    let (dx, dy) = ((x - cx) / (body.2 - body.0), (y - cy) / (body.3 - body.1));
+                    pin.label_dir = if in_column || dx.abs() >= dy.abs() { (if dx < 0.0 { -1 } else { 1 }, 0) }
+                                    else { (0, if dy < 0.0 { -1 } else { 1 }) };
+                }
+            }
+            part.r#box = Some(body);
+            part.extent = Some((pymin(body.0, x0) + 0.6 - pad_l, pymin(body.1, y0) + 0.6 - pymax(pad_t, 1.6),
+                                pymax(body.2, x1) - 0.6 + pad_r, pymax(body.3, y1) - 0.6 + pad_b));
         }
     }
 
