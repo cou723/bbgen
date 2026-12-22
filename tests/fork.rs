@@ -67,3 +67,23 @@ fn band_counts_other_than_four_and_five_are_errors() {
         assert!(err.contains("4 or 5"), "{err}");
     }
 }
+
+#[test]
+fn pins_joined_inside_a_part_are_not_an_open_net() {
+    let file = |joined: &str| format!(
+        "parts:\n  J1: {{type: sip, pins: 3, at: a5, labels: [R, G, G2]{joined}}}\n  R1: {{type: resistor, value: 10k, pins: [c5, c12]}}\n\
+         wires:\n  - [b6, b14]\n  - [d12, d20]\nnets:\n  GND: [J1.2, J1.3]\n  SIG: [J1.1, R1.1]\n");
+    assert_eq!(codes(&build(&file("")), "OPEN").len(), 1);
+    for joined in [", joined: [[2, 3]]", ", joined: [[G, G2]]"] {
+        assert_eq!(codes(&build(&file(joined)), "OPEN"), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn joining_a_pin_the_part_doesnt_have_is_an_error() {
+    for bad in ["[[1, 9]]", "[[1]]", "1"] {
+        let yaml = format!("parts:\n  J1: {{type: sip, pins: 3, at: a5, joined: {bad}}}\n");
+        let err = Circuit::new(&Val::load(&yaml).unwrap(), "fork.yaml").err().unwrap();
+        assert!(err.contains("joined"), "{err}");
+    }
+}

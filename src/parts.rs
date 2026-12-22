@@ -293,6 +293,31 @@ pub fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// `joined: [[2, 3]]`: pins that are one connection inside the part (a module's ground pins, say), by number or name.
+fn join_pins(part: &mut Part, spec: &Val) -> Result<(), String> {
+    let Some(groups) = spec.get("joined").filter(|v| !v.is_null()) else { return Ok(()) };
+    let wrong = format!("parts.{}: joined takes groups of two or more pins, like [[2, 3]]", part.r#ref);
+    for group in groups.as_list().ok_or(&wrong)? {
+        let names = group.as_list().filter(|l| l.len() > 1).ok_or(&wrong)?;
+        let mut pins: Vec<usize> = Vec::new();
+        for name in names {
+            let found = part.find(&name.py_str());
+            if found.is_empty() {
+                return Err(format!("parts.{}: joined: no pin {}", part.r#ref, name.py_str()));
+            }
+            pins.extend(found);
+        }
+        // a pin already in a group brings that group with it
+        let (mine, others): (Vec<_>, Vec<_>) = std::mem::take(&mut part.buses).into_iter().partition(|b| b.iter().any(|k| pins.contains(k)));
+        pins.extend(mine.into_iter().flatten());
+        pins.sort();
+        pins.dedup();
+        part.buses = others;
+        part.buses.push(pins);
+    }
+    Ok(())
+}
+
 /// A number of colour bands a resistor can be drawn with.
 pub fn band_count(v: &Val) -> Option<u8> {
     match v {
@@ -435,6 +460,7 @@ pub fn make_part(r: &str, spec: &Val, library: Option<&[PathBuf]>) -> Result<Par
             }
         }
     }
+    join_pins(&mut part, spec)?;
     Ok(part)
 }
 
