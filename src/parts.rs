@@ -118,6 +118,8 @@ pub struct Part {
     pub slant: Option<String>,
     pub near: Option<String>,
     pub raised: bool,
+    /// colour bands a resistor is drawn with: 4 or 5, or 0 for what its value needs
+    pub bands: u8,
     pub auto: bool,
     pub keepouts: Vec<(String, Rect)>,
     pub body: Option<Rect>,
@@ -138,7 +140,7 @@ impl Part {
     fn new(r: &str, kind: Kind, title: String, value: String, color: Option<String>) -> Part {
         Part {
             r#ref: r.to_string(), kind, title, value, color, pins: Vec::new(), buses: Vec::new(), at: None, rot: 0,
-            width: 0, legs: Vec::new(), slant: None, near: None, raised: false, auto: false, keepouts: Vec::new(),
+            width: 0, legs: Vec::new(), slant: None, near: None, raised: false, bands: 0, auto: false, keepouts: Vec::new(),
             body: None, source: String::new(), adapter: String::new(), symbol: String::new(), adapter_pads: Vec::new(),
             cols: 1, numbering: "row".into(), place: "right".into(), r#box: None, extent: None,
         }
@@ -291,6 +293,14 @@ pub fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// A number of colour bands a resistor can be drawn with.
+pub fn band_count(v: &Val) -> Option<u8> {
+    match v {
+        Val::Int(n @ (4 | 5)) => Some(*n as u8),
+        _ => None,
+    }
+}
+
 /// A part from its spec; `symbol:` or `footprint:` take it from KiCad's library.
 pub fn make_part(r: &str, spec: &Val, library: Option<&[PathBuf]>) -> Result<Part, String> {
     if spec.as_map().is_none() {
@@ -324,6 +334,9 @@ pub fn make_part(r: &str, spec: &Val, library: Option<&[PathBuf]>) -> Result<Par
         }
     } else if part.color.as_deref().is_some_and(|c| !c.is_empty() && !crate::circuit::is_color(c)) {
         return Err(format!("parts.{}: unknown color {}", r, spec.at("color").py_repr()));
+    }
+    if let Some(v) = spec.get("bands").filter(|v| !v.is_null()) {
+        part.bands = band_count(v).ok_or_else(|| format!("parts.{}: bands must be 4 or 5", r))?;
     }
     part.near = if spec.at("near").truthy() { Some(spec.at("near").py_str()) } else { None };
     if kind.is_footprint() {

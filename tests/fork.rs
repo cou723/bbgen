@@ -37,3 +37,33 @@ fn a_wire_nested_over_an_earlier_one_stays_a_warning() {
     assert_eq!(codes(&c, "HOLE_COVERED"), Vec::<String>::new());
     assert_eq!(codes(&c, "NESTED").len(), 1);
 }
+
+fn drawing(c: &Circuit) -> String {
+    bbgen::render::draw(c, &bbgen::check::check(c), None).0
+}
+
+/// The fills of a part's colour bands, in the order they're written.
+fn bands(svg: &str) -> Vec<&str> {
+    svg.lines().filter(|l| l.contains("stroke=\"#00000040\"")).map(|l| l.split("fill=\"").nth(1).unwrap().split('"').next().unwrap())
+        .collect()
+}
+
+#[test]
+fn resistors_are_banded_with_as_many_bands_as_asked() {
+    let file = |top: &str, part: &str| format!("{top}parts:\n  R1: {{type: resistor, value: 10k, pins: [b5, b9]{part}}}\n");
+    let (brown, black, orange, red, gold) = ("#7a4a2a", "#1a1a1a", "#f07c12", "#d0281c", "#c9a227");
+    let four = vec![brown, black, orange, gold];
+    let five = vec![brown, black, black, red, brown];
+    assert_eq!(bands(&drawing(&build(&file("", "")))), four);
+    assert_eq!(bands(&drawing(&build(&file("resistor_bands: 5\n", "")))), five);
+    assert_eq!(bands(&drawing(&build(&file("", ", bands: 5")))), five);
+    assert_eq!(bands(&drawing(&build(&file("resistor_bands: 5\n", ", bands: 4")))), four);
+}
+
+#[test]
+fn band_counts_other_than_four_and_five_are_errors() {
+    for yaml in ["resistor_bands: 6\nparts: {}\n", "parts:\n  R1: {type: resistor, value: 10k, pins: [b5, b9], bands: 3}\n"] {
+        let err = Circuit::new(&Val::load(yaml).unwrap(), "fork.yaml").err().unwrap();
+        assert!(err.contains("4 or 5"), "{err}");
+    }
+}

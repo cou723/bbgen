@@ -107,6 +107,12 @@ fn ohms_match(s: &str) -> Option<(String, String, String)> {
 
 /// Colour bands for a resistance like 10k, 330R, 4k7, 2.2M or 100.
 pub fn resistor_bands(value: &str) -> Option<Vec<&'static str>> {
+    resistor_bands_as(value, 0)
+}
+
+/// resistor_bands(), with `count` bands: 5 gives three digits and 1% brown. A value that needs three digits gets
+/// five however many are asked for.
+pub fn resistor_bands_as(value: &str, count: u8) -> Option<Vec<&'static str>> {
     let s = value.trim().to_lowercase().replace('ω', "").replace("ohms", "").replace("ohm", "").replace(' ', "");
     let (whole, frac, suffix) = ohms_match(&s)?;
     if whole.is_empty() && frac.is_empty() {
@@ -118,7 +124,8 @@ pub fn resistor_bands(value: &str) -> Option<Vec<&'static str>> {
         return Some(vec![BAND[0]]);
     }
     let (mut sig, mut exp, mut tolerance) = (0i64, 0i64, GOLD);
-    for (digits, tol) in [(2i64, GOLD), (3, BAND[1])] {
+    let choices = [(2i64, GOLD), (3, BAND[1])];
+    for &(digits, tol) in &choices[(count == 5) as usize..] {
         exp = ohms.log10().floor() as i64 - digits + 1;
         let p = if exp >= 0 { 10f64.powi(exp as i32) } else { 10f64.powf(exp as f64) };
         sig = (ohms / p).round_ties_even() as i64;
@@ -541,7 +548,7 @@ fn lead(cv: &mut Canvas, part: &Part) {
     cv.add(g);
     cv.add(format!("<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"{:.1}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
                    -w / 2.0, -h / 2.0, w, h, h / 3.0, part_color(part).as_deref().unwrap_or(fill), stroke));
-    let bands = if part.kind == Kind::Resistor { resistor_bands(&part.value) } else { None };
+    let bands = if part.kind == Kind::Resistor { resistor_bands_as(&part.value, part.bands) } else { None };
     if let Some(bands) = bands.filter(|b| !b.is_empty()) {
         let span = w - 2.0 * h / 3.0;
         let bw = crate::circuit::pymin(span / (bands.len() + 2) as f64, 3.4);

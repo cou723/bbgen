@@ -445,6 +445,12 @@ impl Circuit {
         c.library = library_for(data);
         let parts = data.at("parts").clone();
         c.load_parts(&parts)?;
+        if let Some(v) = data.get("resistor_bands").filter(|v| !v.is_null()) {
+            let bands = parts::band_count(v).ok_or("resistor_bands must be 4 or 5")?;
+            for part in c.parts.iter_mut().filter(|p| p.bands == 0) {
+                part.bands = bands;
+            }
+        }
         if let Some(placed) = data.at("_placed").as_list() {
             for r in placed {
                 if let Some(&i) = c.part_index.get(&r.py_str()) {
