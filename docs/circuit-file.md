@@ -319,6 +319,8 @@ they run out.
 | `SHORT` | two nets are connected together |
 | `STRAY` | a pin that's in no net is connected to something |
 | `SHORTED_PART` | both legs of a two-lead part are in the same connection |
+| `HOLE_COVERED` | a flat wire you laid lies over a hole that a leg, or another wire's end, goes into (one wire laid over the whole of an earlier one is `NESTED`) |
+| `NO_JUMPER` (warning) | with `jumpers:`, no jumper in the stock is the length a flat wire needs |
 | `HOLE_TAKEN` | two things in one hole, a hole under a part's body, or a leg or a plug (a flexible jumper's, a flying lead's) under a raised module, where only flat wires fit |
 | `OFF_HOLES` | a pin lands in the trench or off the board |
 | `NOT_PLACED`, `TWO_NETS`, `BAD_*` | a pin in a net isn't on the board; a pin in two nets; a reference that doesn't resolve |
@@ -329,3 +331,36 @@ they run out.
 | `DIAGONAL` (warning) | a wire or two-lead part slants where it could run straight; the message says how |
 | `OVER_PART` (warning) | a wire or two-lead part lies over a part's body (for a wire, the message gives bends around it), a wire ends under a two-lead part or runs along a part, a two-lead part lies across a raised module, or a flexible jumper arches over a keep-out |
 | `NESTED` (warning) | a wire lies over one put in before it, end to end: buildable, but it hides the inner one |
+
+## Added in this fork
+
+These are for building by hand from a layout you wrote yourself.
+
+```yaml
+resistor_bands: 5          # or bands: 4 | 5 on one resistor; 5 is three digits and 1% brown
+jumpers:                   # flat wires take the colour of the jumper that fits
+  colors: {0: '#c0c0c0', 1: red, 2: orange, 3: yellow}   # holes skipped: colour
+  rail_extra: 1            # holes to add from a terminal row to a rail, if yours lie further off than drawn
+boards:
+  - full
+  - {type: mini, id: m, at: [1, -18], rot: 180}
+parts:
+  J5: {type: sip, pins: 4, at: b38, joined: [[2, 3]]}    # pins connected inside the part
+  U2:
+    type: offboard
+    labels: [IN, GND, OUT]
+    pins_at: {1: [40, -8], 2: [42, -8], 3: [44, -8]}     # or at: [x, y] for pin 1
+    size: [8, 6]
+    center: [42, -5]
+    color: '#b71c1c'
+```
+
+- A colour written on a wire stays; flexible jumpers and wires with `via` aren't measured. A flat wire from one
+  board to another gets `NO_JUMPER`.
+- `type: mini` is 17 columns without rails.
+- `at: [x, y]` (boards and off-board parts) is in holes: right of the first board's column 1, down from its top
+  rail line. Its row j is at y 3, row a at y 14.
+- `rot: 180` turns a board and everything on it: hole names and connections stay, labels stay upright.
+- A file with a mini board, `at:` or `rot:` on a board must place and wire everything itself: placement and
+  `autowire` don't know about them.
+- Which way round a board's rails run is set as upstream does it: `rails: {top: '+-', bottom: '-+'}`.

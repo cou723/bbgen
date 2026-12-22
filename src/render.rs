@@ -656,7 +656,12 @@ fn offboard(cv: &mut Canvas, part: &Part) {
     let bx = part.r#box.unwrap();
     cv.rect(bx.0, bx.1, bx.2, bx.3, part_color(part).map(|c| color_hex(&c)).as_deref().unwrap_or("#2b2b2b"), "#111", i(1), 0.12, "");
     let halo = if cv.bare { Some("#ffffff") } else { None };
-    cv.text((x0 + x1) / 2.0, y0 - 0.7, &part.title, T::new(i(7)).bold().halo(halo));
+    if part.lie.size.is_some() {
+        // a body with a size of its own has room for its name, clear of the pins' names round its edge
+        cv.text((bx.0 + bx.2) / 2.0, (bx.1 + bx.3) / 2.0, &part.title, T::new(i(7)).bold().fill("#ffffff").late());
+    } else {
+        cv.text((x0 + x1) / 2.0, y0 - 0.7, &part.title, T::new(i(7)).bold().halo(halo));
+    }
     for pin in &part.pins {
         let (x, y) = pin.xy.unwrap();
         cv.rect(x - 0.18, y - 0.18, x + 0.18, y + 0.18, "#d9b44a", "#8a6d1c", f(0.6), 0.0, "");

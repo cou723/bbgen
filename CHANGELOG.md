@@ -3,6 +3,15 @@
 Until 1.0, a new minor version (0.2.0) may change the circuit file or what bbgen writes; a patch (0.1.1) only
 fixes things. Each release's section here is its notes on GitHub.
 
+## Unreleased (cou723/bbgen, branch tipamp)
+
+- `HOLE_COVERED`: a hand-laid flat wire over a leg's hole or another wire's end is an error
+- `resistor_bands:` and `bands:` for five-band resistors
+- `joined:` for pins connected inside a part
+- `jumpers:` draws flat wires in the colours of the jumpers in hand, with `NO_JUMPER` for lengths not in it
+- `type: mini` boards; `at:` and `rot: 180` for boards
+- `at:`, `pins_at:`, `size:`, `center:` and `color:` for off-board parts
+
 ## 0.2.0 (2026-10-17)
 
 - **The board is drawn the way breadboards are made.** With column 1 at the left, row `j` is now at the top and
